@@ -1,5 +1,8 @@
 node_modules/
-dist/
 .env
+.env.local
+credentials.json
+dist/
 data/
-*.credentials.json
+.vercel/
+.DS_Store
