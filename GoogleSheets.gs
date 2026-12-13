@@ -10,16 +10,10 @@ const p=s.getParent().getSheetByName('Payments');if(!p)return reply_(false,null,
 const records=p.getDataRange().getValues();const matches=[];for(let j=1;j<records.length;j++)if(String(records[j][0])===b.utr)matches.push(j);
 if(matches.length!==1)return reply_(true,{...o,verification:'PENDING'});
 const j=matches[0],r=records[j];const received=new Date(r[4]).getTime(),created=new Date(o.created).getTime();
-if(!Number.isFinite(received)||!Number.isFinite(created)||received<created||received>created+30*60000||Date.now()>created+30*60000||Math.round(Number(r[1])*100)!==Math.round(Number(o.total)*100))return reply_(true,{...o,verification:'REVIEW'});
+if(r[6]==='CLAIMED'&&r[7]!==o.id)return reply_(true,{...o,verification:'USED'});
+if(!Number.isFinite(received)||!Number.isFinite(created)||received<created||received>created+30*60000||Math.round(Number(r[1])*100)!==Math.round(Number(o.total)*100))return reply_(true,{...o,verification:'REVIEW'});
 if(r[6]!=='UNCLAIMED'&&!(r[6]==='CLAIMED'&&r[7]===o.id))return reply_(true,{...o,verification:'REVIEW'});
-// Email does not bind a payment to an order. Staff must confirm ownership.
-return reply_(true,{...o,verification:'MATCHED_REVIEW'});
-}else if(b.action==='confirmReference'){
-if(o.status==='PAID')return reply_(true,o);
-if(!/^\d{12}$/.test(b.utr))return reply_(false,null,'Invalid reference');
-const p=s.getParent().getSheetByName('Payments');const records=p.getDataRange().getValues();const matches=[];for(let j=1;j<records.length;j++)if(String(records[j][0])===b.utr)matches.push(j);
-if(matches.length!==1)return reply_(false,null,'Reference not uniquely found');
-const j=matches[0],r=records[j];if(Math.round(Number(r[1])*100)!==Math.round(Number(o.total)*100)||!(r[6]==='UNCLAIMED'||(r[6]==='CLAIMED'&&r[7]===o.id)))return reply_(false,null,'Payment mismatch or already claimed');
-p.getRange(j+1,7,1,3).setValues([['CLAIMED',o.id,new Date()]]);SpreadsheetApp.flush();
-o.status='PAID';o.paidAt=new Date().toISOString();s.getRange(i+2,6).setValue(o.status);s.getRange(i+2,9).setValue(o.paidAt);
-}else if(b.action==='pay'&&o.status!=='PAID'){o.status='PAID';o.paidAt=new Date().toISOString();s.getRange(i+2,6).setValue(o.status);s.getRange(i+2,9).setValue(o.paidAt);}else if(b.action==='deliver'){if(o.status!=='PAID')return reply_(false,null,'Payment required');if(o.delivery!=='DELIVERED'){o.delivery='DELIVERED';o.deliveredAt=new Date().toISOString();s.getRange(i+2,7).setValue(o.delivery);s.getRange(i+2,10).setValue(o.deliveredAt);}}else if(!['get','pay'].includes(b.action))return reply_(false,null,'Unknown action');SpreadsheetApp.flush();return reply_(true,o);}catch(err){return reply_(false,null,'Spreadsheet operation failed');}finally{if(lock&&lock.hasLock())lock.releaseLock();}}
+if(r[6]==='UNCLAIMED'&&Date.now()>created+30*60000)return reply_(true,{...o,verification:'REVIEW'});
+if(r[6]==='UNCLAIMED'){p.getRange(j+1,7,1,3).setValues([['CLAIMED',o.id,new Date()]]);SpreadsheetApp.flush();}
+o.status='PAID';o.paidAt=new Date().toISOString();const paidRange=s.getRange(i+2,6,1,4);const paidValues=paidRange.getValues();paidValues[0][0]=o.status;paidValues[0][3]=o.paidAt;paidRange.setValues(paidValues);
+}else if(b.action==='deliver'){if(o.status!=='PAID')return reply_(false,null,'Payment required');if(o.delivery==='DELIVERED')return reply_(true,{...o,collection:'ALREADY_DELIVERED'});o.delivery='DELIVERED';o.deliveredAt=new Date().toISOString();const deliveryRange=s.getRange(i+2,7,1,4);const deliveryValues=deliveryRange.getValues();deliveryValues[0][0]=o.delivery;deliveryValues[0][3]=o.deliveredAt;deliveryRange.setValues(deliveryValues);o.collection='DELIVERED_NOW';}else if(b.action!=='get')return reply_(false,null,'Unknown action');SpreadsheetApp.flush();return reply_(true,o);}catch(err){return reply_(false,null,'Spreadsheet operation failed');}finally{if(lock&&lock.hasLock())lock.releaseLock();}}
